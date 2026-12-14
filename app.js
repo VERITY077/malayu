@@ -289,23 +289,69 @@
     if (v) { u.voice = v; u.lang = v.lang; }
     window.speechSynthesis.speak(u);
   }
-  var audioPlayer = null;
+  var audioContext, activeSource, audioGeneration = 0;
+  var decodedAudio = new Map();
   function stopAudio() {
-    seqToken++;
-    if (audioPlayer) audioPlayer.pause();
-    if (seqAudio) seqAudio.pause();
+    audioGeneration++;
+    if (activeSource) {
+      activeSource.stop();
+      activeSource = null;
+    }
     if (window.speechSynthesis) window.speechSynthesis.cancel();
   }
-  function playAudio(url, fallbackText) {
+
+  function loadClip(url) {
+    if (!decodedAudio.has(url)) {
+      var pending = fetch(url).then(function (response) {
+        if (!response.ok) throw new Error('Audio ' + response.status);
+        return response.arrayBuffer();
+      }).then(function (bytes) {
+        return audioContext.decodeAudioData(bytes);
+      }).catch(function (err) {
+        decodedAudio.delete(url);
+        throw err;
+      });
+      if (decodedAudio.size >= 48) decodedAudio.delete(decodedAudio.keys().next().value);
+      decodedAudio.set(url, pending);
+    }
+    return decodedAudio.get(url);
+  }
+
+  // Decode the entire utterance before starting. No network waits between words.
+  async function playRecording(urls, fallbackText) {
     stopAudio();
-    var token = seqToken;
-    if (!audioPlayer) audioPlayer = new Audio();
-    audioPlayer.src = url;
-    audioPlayer.play().catch(function (err) {
-      if (token !== seqToken || err.name === 'AbortError') return;
-      if (err.name === 'NotAllowedError') toast('请点击播放按钮收听');
-      else speak(fallbackText, true);
-    });
+    var generation = audioGeneration;
+    try {
+      if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      var ctx = audioContext;
+      var parts = await Promise.all([ctx.resume(), Promise.all(urls.map(loadClip))]);
+      if (generation !== audioGeneration) return;
+      var clips = parts[1];
+      var rate = ctx.sampleRate;
+      var lead = Math.round(rate * 0.25), gap = Math.round(rate * 0.055);
+      var length = lead + Math.round(rate * 0.35) + gap * (clips.length - 1);
+      clips.forEach(function (clip) { length += clip.length; });
+      var buffer = ctx.createBuffer(1, length, rate);
+      var offset = lead;
+      clips.forEach(function (clip) {
+        buffer.copyToChannel(clip.getChannelData(0), 0, offset);
+        offset += clip.length + gap;
+      });
+      var source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.onended = function () {
+        source.disconnect();
+        if (activeSource === source) activeSource = null;
+      };
+      source.start();
+      activeSource = source;
+    } catch (err) {
+      if (generation === audioGeneration) speak(fallbackText, true);
+    }
+  }
+  function playAudio(url, fallbackText) {
+    playRecording([url], fallbackText);
   }
   function vocabAudio(lessonId, ms) {
     return 'audio/vocab/' + lessonId + '-' + slugify(ms) + '.m4a';
@@ -337,22 +383,10 @@
     var m = Math.floor(n / 1000000), r5 = n % 1000000;
     return (m === 1 ? ['sejuta'] : numberToClips(m).concat(['juta'])).concat(r5 ? numberToClips(r5) : []);
   }
-  var seqAudio = null, seqToken = 0;
   function playClips(clips, fallbackText) {
-    if (!clips || !clips.length) { speak(fallbackText, true); return; }
-    if (!seqAudio) seqAudio = new Audio();
-    stopAudio();
-    var token = seqToken;
-    var i = 0;
-    function next() {
-      if (token !== seqToken || i >= clips.length) return;
-
-      seqAudio.onended = function () { i++; next(); };
-      seqAudio.src = 'audio/num/' + clips[i] + '.m4a';
-      var p = seqAudio.play();
-      if (p && p.catch) p.catch(function () { if (token === seqToken) speak(fallbackText, true); });
-    }
-    next();
+    playRecording(clips.map(function (id) {
+      return 'audio/num/' + id + '.m4a';
+    }), fallbackText);
   }
   function playItem(it) {
     if (!it) return;
