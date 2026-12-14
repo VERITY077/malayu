@@ -273,24 +273,39 @@
     if (S.settings.voice) sel.value = S.settings.voice;
     else if (preferred.length) { sel.value = preferred[0].name; S.settings.voice = preferred[0].name; }
   }
-  function speak(text) {
+  function speak(text, malayOnly) {
     if (!('speechSynthesis' in window)) { toast('当前浏览器不支持语音合成'); return; }
     window.speechSynthesis.cancel();
     var u = new SpeechSynthesisUtterance(text);
     u.lang = 'ms-MY';
     u.rate = Number(S.settings.rate) || 0.9;
     var v = voices.filter(function (x) { return x.name === S.settings.voice; })[0];
+    if (malayOnly && (!v || !/^ms\b/i.test(v.lang))) {
+      v = voices.find(function (voice) { return /^ms\b/i.test(voice.lang); });
+      u.onerror = function (e) {
+        if (e.error !== 'canceled' && e.error !== 'interrupted') toast('马来语音频不可用，请点再听一遍');
+      };
+    }
     if (v) { u.voice = v; u.lang = v.lang; }
     window.speechSynthesis.speak(u);
   }
   var audioPlayer = null;
+  function stopAudio() {
+    seqToken++;
+    if (audioPlayer) audioPlayer.pause();
+    if (seqAudio) seqAudio.pause();
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+  }
   function playAudio(url, fallbackText) {
+    stopAudio();
+    var token = seqToken;
     if (!audioPlayer) audioPlayer = new Audio();
-    audioPlayer.pause();
-    audioPlayer.onerror = function () { speak(fallbackText); };
     audioPlayer.src = url;
-    var p = audioPlayer.play();
-    if (p && p.catch) p.catch(function () { speak(fallbackText); });
+    audioPlayer.play().catch(function (err) {
+      if (token !== seqToken || err.name === 'AbortError') return;
+      if (err.name === 'NotAllowedError') toast('请点击播放按钮收听');
+      else speak(fallbackText, true);
+    });
   }
   function vocabAudio(lessonId, ms) {
     return 'audio/vocab/' + lessonId + '-' + slugify(ms) + '.m4a';
@@ -324,18 +339,18 @@
   }
   var seqAudio = null, seqToken = 0;
   function playClips(clips, fallbackText) {
-    if (!clips || !clips.length) { speak(fallbackText); return; }
+    if (!clips || !clips.length) { speak(fallbackText, true); return; }
     if (!seqAudio) seqAudio = new Audio();
-    var token = ++seqToken;
-    try { seqAudio.pause(); } catch (e) {}
+    stopAudio();
+    var token = seqToken;
     var i = 0;
     function next() {
       if (token !== seqToken || i >= clips.length) return;
-      seqAudio.onerror = function () { if (token === seqToken) speak(fallbackText); };
+
       seqAudio.onended = function () { i++; next(); };
       seqAudio.src = 'audio/num/' + clips[i] + '.m4a';
       var p = seqAudio.play();
-      if (p && p.catch) p.catch(function () { if (token === seqToken) speak(fallbackText); });
+      if (p && p.catch) p.catch(function () { if (token === seqToken) speak(fallbackText, true); });
     }
     next();
   }
@@ -360,6 +375,7 @@
   var VIEWS = ['home', 'course', 'learn', 'vocab', 'me', 'quiz', 'dictation', 'sentence', 'speak'];
   var currentView = 'home';
   function show(name) {
+    stopAudio();
     currentView = name;
     S.lastView = name;
     save();
@@ -761,7 +777,7 @@
   }
 
   function answerQuiz(val, isSpell) {
-    if (quiz.locked) return;
+    if (quiz.locked || (isSpell && !val.trim())) return;
     var q = quiz.list[quiz.idx];
     if (!q) return;
     var ok = isSpell ? normLoose(val) === normLoose(q.w.ms) : val === q.answer;
@@ -782,12 +798,25 @@
     var fb = $('quiz-feedback');
     fb.textContent = (ok ? '✓ 正确' : '✗ 正确答案：' + q.answer) + '（' + q.w.ms + ' ' + q.w.zh + '）';
     fb.className = 'dict-feedback ' + (ok ? 'ok' : 'bad');
-    $('quiz-next').hidden = false;
+    $('quiz-check').hidden = true;
+    if (quiz.mode === 'read' || quiz.mode === 'zh') {
+      $('quiz-audio').hidden = false;
+      playQuizAudio(q);
+    }
+    showNextButton('quiz', quiz);
+  }
+
+  function showNextButton(id, state) {
+    var button = $(id + '-next');
+    button.textContent = (state.idx + 1 === state.list.length ? '查看成绩' : '下一题') + ' ↵';
+    button.hidden = false;
+    button.focus({ preventScroll: true });
   }
 
   function nextQuiz() {
     if (!quiz.locked) return;
     quiz.locked = false;
+    stopAudio();
     quiz.idx++;
     if (quiz.idx >= quiz.list.length) {
       $('quiz-play').hidden = true;
@@ -1016,7 +1045,7 @@
     $('dict-feedback').className = 'dict-feedback';
     $('dict-hint').textContent = it.hint ? ('提示：' + it.hint) : (it.label || '');
     $('dict-input').focus();
-    setTimeout(function () { playItem(it); }, 250);
+    playItem(it);
   }
   function submitDict() {
     var it = dict.list[dict.idx];
@@ -1041,12 +1070,12 @@
     $('dict-input').disabled = true;
     $('dict-submit').hidden = true;
     $('dict-skip').hidden = true;
-    $('dict-next').hidden = false;
-    $('dict-next').textContent = dict.idx + 1 === dict.list.length ? '查看成绩' : '下一题';
+    showNextButton('dict', dict);
   }
   function nextDict() {
     if (!dict.locked) return;
     dict.locked = false;
+    stopAudio();
     dict.idx++;
     if (dict.idx >= dict.list.length) finishDict();
     else showItem();
@@ -1095,6 +1124,7 @@
   }
 
   function newSentence() {
+    stopAudio();
     var ctx = sentenceContext();
     var l = ctx.lesson;
     var pool = ctx.list;
@@ -1126,6 +1156,9 @@
     renderSentence();
   }
   function renderSentence() {
+    $('sent-feedback').textContent = '';
+    $('sent-analysis').hidden = true;
+    $('sent-audio').hidden = true;
     var slots = $('sent-slots'), bank = $('sent-bank');
     slots.innerHTML = ''; bank.innerHTML = '';
     sent.picked.forEach(function (w, i) {
@@ -1152,7 +1185,11 @@
       bank.appendChild(b);
     });
   }
+  function playSentence() {
+    if (sent.current) playAudio(sentenceAudio(sent.lesson.id, sent.current.index), sent.current.ms);
+  }
   function checkSentence() {
+    if (!sent.current) return;
     var fb = $('sent-feedback');
     var ok = sent.picked.join(' ') === sent.answer.join(' ');
     if (ok) {
@@ -1165,6 +1202,9 @@
       logActivity(false);
     }
     renderAnalysis(sent.current, sent.lesson);
+    $('sent-audio').hidden = false;
+    playSentence();
+    $('sent-next').focus({ preventScroll: true });
     save();
   }
 
@@ -1517,13 +1557,30 @@
     $('quiz-audio').addEventListener('click', function () {
       var q = quiz.list[quiz.idx];
       if (q) playQuizAudio(q);
+      if (quiz.locked) $('quiz-next').focus({ preventScroll: true });
+      else if (quiz.mode === 'spell') $('quiz-input').focus();
     });
     $('quiz-next').addEventListener('click', nextQuiz);
     $('quiz-check').addEventListener('click', function () { answerQuiz($('quiz-input').value, true); });
     $('quiz-again').addEventListener('click', function () { startQuiz(quiz.mode); });
     $('quiz-back').addEventListener('click', function () { show('me'); });
-    $('quiz-input').addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' && quiz.list[quiz.idx]) answerQuiz($('quiz-input').value, true);
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || e.defaultPrevented ||
+          e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+      var id = { quiz: 'quiz', dictation: 'dict', sentence: 'sent' }[currentView];
+      if (!id || !$('auth-modal').hidden || !$('mic-modal').hidden || !$('onboarding').hidden) return;
+      if (id !== 'sent' && $(id + '-play').hidden) return;
+      var next = $(id + '-next');
+      if (e.repeat) { e.preventDefault(); return; }
+      if (e.target === $('quiz-input') || e.target === $('dict-input')) {
+        e.preventDefault();
+        if (id === 'quiz') answerQuiz($('quiz-input').value, true);
+        else submitDict();
+      } else if (!next.hidden && (e.target === document.body || e.target === next) &&
+                 (id !== 'sent' || !$('sent-analysis').hidden)) {
+        e.preventDefault();
+        next.click();
+      }
     });
     $('checkin').addEventListener('click', function () {
       var t = todayStr();
@@ -1578,8 +1635,7 @@
       b.addEventListener('click', function () { startDictation(b.dataset.type); });
     });
     $('dict-back').addEventListener('click', function () {
-      seqToken++;
-      try { seqAudio.pause(); } catch (e) {}
+      stopAudio();
       $('dict-play').hidden = true;
       $('dict-done').hidden = true;
       $('dict-setup').hidden = false;
@@ -1588,6 +1644,7 @@
     $('dict-play-audio').addEventListener('click', function () {
       var it = dict.list[dict.idx];
       if (it) playItem(it);
+      $(dict.locked ? 'dict-next' : 'dict-input').focus({ preventScroll: true });
     });
     $('dict-submit').addEventListener('click', submitDict);
     $('dict-skip').addEventListener('click', function () {
@@ -1601,14 +1658,16 @@
       showDictNext();
     });
     $('dict-next').addEventListener('click', nextDict);
-    $('dict-input').addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') submitDict();
-    });
+
     $('dict-again').addEventListener('click', function () {
       $('dict-done').hidden = true;
       $('dict-setup').hidden = false;
     });
 
+    $('sent-audio').addEventListener('click', function () {
+      playSentence();
+      $('sent-next').focus({ preventScroll: true });
+    });
     $('sent-check').addEventListener('click', checkSentence);
     $('sent-reset').addEventListener('click', function () { sent.picked = []; renderSentence(); });
     $('sent-next').addEventListener('click', newSentence);

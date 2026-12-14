@@ -167,7 +167,7 @@
     <div class="card quiz-play" id="quiz-play" hidden>
       <div class="quiz-prompt" id="quiz-prompt">—</div>
       <button class="btn audio-big" id="quiz-audio" hidden>🔊 再听一遍</button>
-      <input class="input" id="quiz-input" hidden placeholder="输入答案" autocomplete="off" autocapitalize="off">
+      <input class="input" id="quiz-input" hidden enterkeyhint="done" spellcheck="false" placeholder="输入答案，按 Enter 提交" autocomplete="off" autocapitalize="off">
       <button class="btn primary mt" id="quiz-check" hidden>提交</button>
       <div class="quiz-options" id="quiz-options"></div>
       <div class="dict-feedback" id="quiz-feedback"></div>
@@ -240,7 +240,7 @@
       </div>
       <div class="dict-hint" id="dict-hint"></div>
       <button class="btn audio-big" id="dict-play-audio">🔊 再听一遍</button>
-      <input class="input" id="dict-input" placeholder="输入答案" autocomplete="off" autocapitalize="off">
+      <input class="input" id="dict-input" enterkeyhint="done" spellcheck="false" placeholder="输入答案，按 Enter 提交" autocomplete="off" autocapitalize="off">
       <div class="dict-feedback" id="dict-feedback"></div>
       <div class="row mt">
         <button class="btn primary" id="dict-submit">提交</button>
@@ -270,6 +270,7 @@
         <button class="btn primary" id="sent-check">检查</button>
       </div>
       <div class="dict-feedback" id="sent-feedback"></div>
+      <button class="btn audio-big" id="sent-audio" hidden>🔊 再听一遍</button>
       <div class="muted mt" id="sent-src"></div>
       <div class="analysis" id="sent-analysis" hidden></div>
     </div>
@@ -371,6 +372,6 @@
 <script src="cloud.js?v=20261117a"></script>
 <script src="data.js?v=20261117a"></script>
 <script src="data-extra.js?v=20261117a"></script>
-<script src="app.js?v=20261214a"></script>
+<script src="app.js?v=20261214b"></script>
 </body>
 </html>
