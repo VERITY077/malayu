@@ -786,6 +786,8 @@
   }
 
   function nextQuiz() {
+    if (!quiz.locked) return;
+    quiz.locked = false;
     quiz.idx++;
     if (quiz.idx >= quiz.list.length) {
       $('quiz-play').hidden = true;
@@ -1007,7 +1009,9 @@
     $('dict-idx').textContent = dict.idx + 1;
     $('dict-input').value = '';
     $('dict-input').disabled = false;
-    $('dict-submit').disabled = false;
+    $('dict-submit').hidden = false;
+    $('dict-skip').hidden = false;
+    $('dict-next').hidden = true;
     $('dict-feedback').textContent = '';
     $('dict-feedback').className = 'dict-feedback';
     $('dict-hint').textContent = it.hint ? ('提示：' + it.hint) : (it.label || '');
@@ -1031,13 +1035,21 @@
       fb.className = 'dict-feedback bad';
     }
     logActivity(ok);
+    showDictNext();
+  }
+  function showDictNext() {
     $('dict-input').disabled = true;
-    $('dict-submit').disabled = true;
-    setTimeout(function () {
-      dict.idx++;
-      if (dict.idx >= dict.list.length) finishDict();
-      else showItem();
-    }, ok ? 900 : 1900);
+    $('dict-submit').hidden = true;
+    $('dict-skip').hidden = true;
+    $('dict-next').hidden = false;
+    $('dict-next').textContent = dict.idx + 1 === dict.list.length ? '查看成绩' : '下一题';
+  }
+  function nextDict() {
+    if (!dict.locked) return;
+    dict.locked = false;
+    dict.idx++;
+    if (dict.idx >= dict.list.length) finishDict();
+    else showItem();
   }
   function finishDict() {
     $('dict-play').hidden = true;
@@ -1586,14 +1598,9 @@
       var fb = $('dict-feedback');
       fb.textContent = '答案：' + it.answer + '（' + it.speak + '）';
       fb.className = 'dict-feedback bad';
-      $('dict-input').disabled = true;
-      $('dict-submit').disabled = true;
-      setTimeout(function () {
-        dict.idx++;
-        if (dict.idx >= dict.list.length) finishDict();
-        else showItem();
-      }, 1900);
+      showDictNext();
     });
+    $('dict-next').addEventListener('click', nextDict);
     $('dict-input').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') submitDict();
     });
