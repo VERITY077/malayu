@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>马来语学习 · MPU1012</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="styles.css?v=20261117a">
+<link rel="stylesheet" href="styles.css?v=20261215a">
 </head>
 <body>
 
@@ -48,6 +48,10 @@
       </button>
     </div>
 
+    <div class="grid-2 mt">
+      <button class="btn" data-go="words">单词表 · 默写</button>
+      <button class="btn" data-go="writing">看图写作</button>
+    </div>
     <button class="link-btn" data-go="me">考试专项 · 听写 / 造句 / 口语</button>
   </section>
 
@@ -119,6 +123,8 @@
     <div class="card">
       <div class="card-title">考试专项</div>
       <div class="tool-list">
+        <button class="tool-row" data-go="words"><span>单词表</span><small>查词 · 发音 · 默写</small></button>
+        <button class="tool-row" data-go="writing"><span>看图写作</span><small>场景练习 · 双语范文</small></button>
         <button class="tool-row" data-go="quiz"><span>测验</span><small>听力 · 翻译 · 拼写 · 造句</small></button>
         <button class="tool-row" data-go="dictation"><span>听写</span><small>数字 · 货币 · 时间 · 场景</small></button>
         <button class="tool-row" data-go="sentence"><span>造句</span><small>词序重组 + 逐词解析</small></button>
@@ -145,15 +151,50 @@
     </div>
   </section>
 
+  <section class="view" id="view-words">
+    <h2 class="page-title">单词表</h2>
+    <div class="card">
+      <select class="select" id="word-unit" aria-label="选择课程"><option value="">全部课程</option></select>
+      <input type="search" class="input mt" id="word-search" placeholder="搜索马来语或中文" aria-label="搜索词汇">
+      <div class="practice-bar mt">
+        <span class="muted" id="word-count"></span>
+        <button class="btn primary" id="recall">开始默写</button>
+      </div>
+      <div class="muted mt">从筛选结果中随机出题，看中文写马来语。</div>
+    </div>
+    <div class="card" id="word-list"></div>
+  </section>
+
+  <section class="view" id="view-writing">
+    <h2 class="page-title">看图写作</h2>
+    <div class="card">
+      <select class="select" id="scene" aria-label="选择写作图片"></select>
+      <img id="scene-photo" class="mt" alt="">
+      <p id="scene-task"></p>
+      <details><summary>词汇提示</summary><p id="scene-hints" lang="ms"></p></details>
+      <textarea class="input mt" id="essay" rows="5" lang="ms" aria-label="马来语作文" placeholder="用马来语写 3–5 句，按 Enter 换行。" spellcheck="false"></textarea>
+      <div id="essay-status" class="muted" aria-live="polite"></div>
+      <div class="practice-bar mt">
+        <button class="btn primary" id="sample-toggle" aria-expanded="false" aria-controls="sample">查看范文</button>
+        <button class="btn" id="scene-next">下一张 →</button>
+      </div>
+      <div id="sample" hidden>
+        <p lang="ms" id="sample-ms"></p>
+        <p id="sample-zh"></p>
+        <small>自查一下：人物和动作写清楚了吗？试试用 dan 或 sambil 连接两个动作。</small>
+      </div>
+    </div>
+  </section>
+
   <!-- 测验 -->
   <section class="view" id="view-quiz">
     <div class="learn-top">
-      <button class="icon-btn" data-go="me">‹</button>
+      <button class="icon-btn" id="quiz-return" data-go="me">‹</button>
       <div class="learn-progress" id="quiz-progress">1 / 10</div>
       <span></span>
     </div>
-    <h2 class="page-title">测验</h2>
-    <p class="muted mb">按考试题型练：听力、翻译、拼写、造句。</p>
+    <h2 class="page-title" id="quiz-title">测验</h2>
+    <p class="muted mb" id="quiz-desc">按考试题型练：听力、翻译、拼写、造句。</p>
 
     <div class="quiz-setup" id="quiz-setup">
       <button class="quiz-mode" data-mode="listen"><b>听力</b><small>听单词选中文</small></button>
@@ -169,6 +210,7 @@
       <button class="btn audio-big" id="quiz-audio" hidden>🔊 再听一遍</button>
       <input class="input" id="quiz-input" hidden enterkeyhint="done" spellcheck="false" placeholder="输入答案，按 Enter 提交" autocomplete="off" autocapitalize="off">
       <button class="btn primary mt" id="quiz-check" hidden>提交</button>
+      <button class="btn mt" id="recall-skip" hidden>不会，显示答案</button>
       <div class="quiz-options" id="quiz-options"></div>
       <div class="dict-feedback" id="quiz-feedback"></div>
       <button class="btn primary mt" id="quiz-next" hidden>下一题</button>
@@ -177,7 +219,8 @@
     <div class="card" id="quiz-done" hidden>
       <div class="card-title">完成</div>
       <p id="quiz-result"></p>
-      <button class="btn primary" id="quiz-again">再来一组</button>
+      <button class="btn mt" id="retry-missed" hidden>重练错词</button>
+      <button class="btn primary mt" id="quiz-again">再来一组</button>
       <button class="btn ghost" id="quiz-back">返回</button>
     </div>
   </section>
@@ -372,6 +415,6 @@
 <script src="cloud.js?v=20261117a"></script>
 <script src="data.js?v=20261117a"></script>
 <script src="data-extra.js?v=20261117a"></script>
-<script src="app.js?v=20261214c"></script>
+<script src="app.js?v=20261215a"></script>
 </body>
 </html>

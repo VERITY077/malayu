@@ -406,7 +406,7 @@
   }
 
   /* ---------------- navigation ---------------- */
-  var VIEWS = ['home', 'course', 'learn', 'vocab', 'me', 'quiz', 'dictation', 'sentence', 'speak'];
+  var VIEWS = ['words', 'writing', 'home', 'course', 'learn', 'vocab', 'me', 'quiz', 'dictation', 'sentence', 'speak'];
   var currentView = 'home';
   function show(name) {
     stopAudio();
@@ -424,7 +424,13 @@
     if (name === 'home') renderHome();
     if (name === 'course') renderCourse();
     if (name === 'me') renderMe();
+    if (name === 'words') listWords();
+    if (name === 'writing') renderScene();
     if (name === 'quiz') {
+      $('quiz-title').textContent = '测验';
+      $('quiz-desc').textContent = '按考试题型练：听力、翻译、拼写、造句。';
+      $('quiz-return').dataset.go = 'me';
+      $('quiz-progress').textContent = '';
       $('quiz-setup').hidden = false;
       $('quiz-play').hidden = true;
       $('quiz-done').hidden = true;
@@ -778,6 +784,14 @@
     audio.hidden = true;
     opts.innerHTML = '';
 
+    $('recall-skip').hidden = quiz.mode !== 'recall';
+    if (quiz.mode === 'recall') {
+      $('quiz-prompt').textContent = q.w.zh;
+      input.hidden = input.disabled = false;
+      $('quiz-check').hidden = false;
+      input.focus();
+      return;
+    }
     if (quiz.mode === 'spell') {
       $('quiz-prompt').textContent = '听发音，写出单词';
       audio.hidden = false;
@@ -810,11 +824,16 @@
     });
   }
 
-  function answerQuiz(val, isSpell) {
-    if (quiz.locked || (isSpell && !val.trim())) return;
+  function answerQuiz(val, isSpell, skip) {
+    if (quiz.locked || (isSpell && !skip && !val.trim())) return;
     var q = quiz.list[quiz.idx];
     if (!q) return;
     var ok = isSpell ? normLoose(val) === normLoose(q.w.ms) : val === q.answer;
+    if (quiz.mode === 'recall') {
+      ok = val.trim().toLowerCase().replace(/\s+/g, ' ') === q.w.ms.toLowerCase();
+      if (!ok) quiz.missed.push(q.w);
+      $('recall-skip').hidden = true;
+    }
     quiz.locked = true;
     if (ok) quiz.correct++;
     if (quiz.mode === 'sent') { logActivity(ok); save(); }
@@ -833,7 +852,8 @@
     fb.textContent = (ok ? '✓ 正确' : '✗ 正确答案：' + q.answer) + '（' + q.w.ms + ' ' + q.w.zh + '）';
     fb.className = 'dict-feedback ' + (ok ? 'ok' : 'bad');
     $('quiz-check').hidden = true;
-    if (quiz.mode === 'read' || quiz.mode === 'zh') {
+    if (quiz.mode === 'recall') fb.textContent = (ok ? '✓ 正确 · ' : '✗ 正确答案：') + q.w.ms;
+    if (quiz.mode === 'recall' || quiz.mode === 'read' || quiz.mode === 'zh') {
       $('quiz-audio').hidden = false;
       playQuizAudio(q);
     }
@@ -855,6 +875,7 @@
     if (quiz.idx >= quiz.list.length) {
       $('quiz-play').hidden = true;
       $('quiz-done').hidden = false;
+      $('retry-missed').hidden = !quiz.missed || !quiz.missed.length;
       $('quiz-result').textContent = '共 ' + quiz.list.length + ' 题，答对 ' + quiz.correct + ' 题（' +
         Math.round(quiz.correct / quiz.list.length * 100) + '%）';
       return;
@@ -1567,7 +1588,115 @@
   }
 
   /* ---------------- bind ---------------- */
+  var filteredWords = [];
+  function recallPool(words) {
+    return Array.from(new Map(words.map(function (w) { return [w.ms + w.zh, w]; })).values());
+  }
+  function listWords() {
+    var key = $('word-search').value.trim().toLowerCase();
+    var lesson = $('word-unit').value;
+    filteredWords = allVocabWithLesson().filter(function (w) {
+      return (!lesson || w.lessonId === lesson) && (w.ms.toLowerCase().includes(key) || w.zh.includes(key));
+    });
+    var list = $('word-list');
+    list.textContent = filteredWords.length ? '' : '没有找到词汇，试试其他关键词。';
+    $('word-count').textContent = filteredWords.length + ' 个词条';
+    $('recall').disabled = !filteredWords.length;
+    $('recall').textContent = '默写 ' + Math.min(10, recallPool(filteredWords).length) + ' 词';
+    filteredWords.forEach(function (w) {
+      var row = document.createElement('button');
+      row.className = 'word-entry';
+      row.innerHTML = '<b lang="ms"></b><span></span><small></small><span aria-hidden="true">🔊</span>';
+      row.children[0].textContent = w.ms;
+      row.children[1].textContent = w.zh;
+      row.children[2].textContent = w.lessonId.toUpperCase();
+      row.onclick = function () { playAudio(vocabAudio(w.lessonId, w.ms), w.ms); };
+      list.appendChild(row);
+    });
+  }
+
+  function beginRecall(words) {
+    var pool = recallPool(words);
+    if (!pool.length) return;
+    show('quiz');
+    quiz = { mode: 'recall', idx: 0, correct: 0, missed: [], list: shuffle(pool).slice(0, 10).map(function (w) {
+      return { w: w, answer: w.ms };
+    }) };
+    $('quiz-title').textContent = '单词默写';
+    $('quiz-desc').textContent = '看中文写马来语，提交后听发音。';
+    $('quiz-return').dataset.go = 'words';
+    $('quiz-setup').hidden = true;
+    $('quiz-play').hidden = false;
+    renderQuiz();
+  }
+
+  // Each prompt describes the photo itself, independent of the course sentence.
+  var scenes = [
+    ['u08-s1','一起学习','大家在哪里？桌上有什么？他们正在做什么？','pelajar 学生 · meja 桌子 · belajar 学习','Ramai pelajar duduk di dalam sebuah dewan. Ada buku di atas meja. Mereka sedang belajar bersama-sama.','许多学生坐在大厅里。桌上有书。他们正在一起学习。'],
+    ['u07-s1','一顿早餐','描述盘里的食物和旁边的饮料，再写写你的喜好。','nasi 米饭 · telur goreng 煎蛋 · air kelapa 椰子水','Ada nasi dan telur goreng di atas pinggan. Di sebelah pinggan ada sebiji kelapa. Saya suka minum air kelapa selepas makan.','盘里有米饭和煎蛋。盘子旁有一个椰子。我喜欢饭后喝椰子水。'],
+    ['u09-s1','海边假期','描述天气、海水和树，再写你想在这里做什么。','pantai 海滩 · pokok 树 · laut 海','Cuaca hari ini cerah. Sebatang pokok tumbuh di tepi pantai. Saya mahu duduk di bawah pokok itu sambil melihat laut.','今天天气晴朗。海滩边长着一棵树。我想坐在树下看海。'],
+    ['u08-s5','在厨房','图中有几个人？想象他们的关系和正在准备的晚餐。','dapur 厨房 · memasak 做饭 · membantu 帮助','Dua orang sedang memasak di dapur. Saya membayangkan mereka ialah ibu dan anak. Anak itu membantu ibunya menyediakan makan malam.','两个人正在厨房做饭。我想象他们是母女。孩子帮妈妈准备晚餐。'],
+    ['u06-s2','夜晚温习','描述桌前的人、灯光和学习计划。','lampu 灯 · menulis 写 · peperiksaan 考试','Seorang pelajar sedang menulis di meja. Lampu di atas meja itu terang. Mungkin dia sedang membuat persediaan untuk peperiksaan esok.','一名学生正在桌前写字。桌上的灯很亮。也许他正在为明天的考试做准备。'],
+    ['u03-s1','稻田劳动','描述人物的穿着、周围环境和工作。','sawah 稻田 · memakai 戴着 · topi 帽子','Seorang petani berdiri di sawah. Petani itu memakai topi. Kita dapat melihat bayangnya di dalam air.','一位农民站在稻田里。农民戴着帽子。我们能看到水中的倒影。'],
+    ['u05-s3','一只小鸟','小鸟停在哪里？背景是什么颜色？猜猜它接下来会做什么。','burung 鸟 · bertenggek 停栖 · terbang 飞','Seekor burung bertenggek di atas wayar. Langit berwarna biru. Mungkin burung itu akan terbang untuk mencari makanan.','一只鸟停在电线上。天空是蓝色的。也许它要飞去觅食。'],
+    ['u08-s6','课间休息','描述这个人的姿势，想象他为什么这么累。','letih 疲倦 · berehat 休息 · tidur 睡觉','Seorang pelajar sedang tidur di meja. Dia kelihatan sangat letih. Mungkin dia belajar sehingga lewat malam semalam.','一名学生趴在桌上睡觉。他看起来很累。也许他昨晚学习到很晚。'],
+    ['u03-s3','安静的街道','观察街道两旁的建筑，想象你在这里散步。','jalan 街道 · kedai 商店 · sunyi 安静','Ada deretan kedai di kedua-dua belah jalan. Jalan ini sangat sunyi. Saya ingin berjalan di sini pada waktu pagi.','街道两旁有一排排商店。这条街很安静。我想早上来这里散步。'],
+    ['u06-s1','窗边用餐','桌子放在哪里？从窗户可以看到什么？你想和谁一起用餐？','tingkap 窗户 · taman 花园 · sarapan 早餐','Meja makan terletak di tepi tingkap. Dari sini, saya dapat melihat taman yang hijau. Saya ingin bersarapan di sini bersama keluarga.','餐桌在窗边。从这里可以看到绿意盎然的花园。我想和家人在这里吃早餐。']
+  ];
+  var drafts = {};
+  function updateDraft(store) {
+    var id = $('scene').value, value = $('essay').value;
+    drafts[id] = value;
+    var status = '草稿已保存在本机';
+    try {
+      if (store) {
+        if (value) localStorage.setItem('malayu.essay.' + id, value);
+        else localStorage.removeItem('malayu.essay.' + id);
+      }
+    } catch (err) { status = '仅本次页面保留'; }
+    $('essay-status').textContent = (value.match(/[a-zA-Z]+(?:-[a-zA-Z]+)*/g) || []).length + ' 词' + (value ? ' · ' + status : '');
+  }
+  function showSample(open) {
+    $('sample').hidden = !open;
+    $('sample-toggle').textContent = open ? '收起范文' : '查看范文';
+    $('sample-toggle').setAttribute('aria-expanded', String(open));
+  }
+  function renderScene() {
+    var s = scenes[$('scene').selectedIndex];
+    $('scene-photo').src = 'img/sent/' + s[0] + '.jpg';
+    $('scene-photo').alt = s[1];
+    $('scene-task').textContent = s[2];
+    $('scene-hints').textContent = s[3];
+    $('scene-hints').parentElement.open = false;
+    $('sample-ms').textContent = s[4];
+    $('sample-zh').textContent = s[5];
+    showSample(false);
+    if (!(s[0] in drafts)) {
+      try { drafts[s[0]] = localStorage.getItem('malayu.essay.' + s[0]); } catch (err) {}
+    }
+    $('essay').value = drafts[s[0]] || '';
+    updateDraft(false);
+  }
+  function bindPractice() {
+    COURSE.lessons.forEach(function (l) { $('word-unit').add(new Option(l.id.toUpperCase() + ' · ' + l.title, l.id)); });
+    $('word-unit').onchange = listWords;
+    $('word-search').oninput = listWords;
+    $('recall').onclick = function () { beginRecall(filteredWords); };
+    $('retry-missed').onclick = function () { beginRecall(quiz.missed); };
+    $('recall-skip').onclick = function () { answerQuiz('', true, true); };
+    scenes.forEach(function (s, i) { $('scene').add(new Option((i+1) + ' / ' + scenes.length + ' · ' + s[1], s[0])); });
+    $('scene').onchange = renderScene;
+    $('essay').oninput = function () { updateDraft(true); };
+    $('sample-toggle').onclick = function () { showSample($('sample').hidden); };
+    $('scene-next').onclick = function () {
+      $('scene').selectedIndex = ($('scene').selectedIndex + 1) % scenes.length;
+      renderScene();
+      window.scrollTo(0, 0);
+    };
+  }
+
   function bind() {
+    bindPractice();
     document.addEventListener('click', function (e) {
       var t = e.target.closest('[data-go]');
       if (t && t.dataset.go) show(t.dataset.go);
@@ -1596,8 +1725,8 @@
     });
     $('quiz-next').addEventListener('click', nextQuiz);
     $('quiz-check').addEventListener('click', function () { answerQuiz($('quiz-input').value, true); });
-    $('quiz-again').addEventListener('click', function () { startQuiz(quiz.mode); });
-    $('quiz-back').addEventListener('click', function () { show('me'); });
+    $('quiz-again').addEventListener('click', function () { if (quiz.mode === 'recall') beginRecall(filteredWords); else startQuiz(quiz.mode); });
+    $('quiz-back').addEventListener('click', function () { show($('quiz-return').dataset.go); });
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || e.defaultPrevented ||
           e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;

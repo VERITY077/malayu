@@ -486,3 +486,18 @@ main{padding-bottom:104px}
   text-align:left;font-family:inherit;font-size:15px;cursor:pointer}
 .quiz-opt.ok{background:#e9f7f1;border-color:#2fbf9b}
 .quiz-opt.bad{background:#fdeceb;border-color:#e5534b}
+
+/* 词汇与写作 */
+.practice-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#scene,#word-unit{width:100%;min-width:0;text-overflow:ellipsis}
+.word-entry{width:100%;display:grid;grid-template-columns:1fr 1fr auto auto;gap:10px;align-items:center;text-align:left;overflow-wrap:anywhere;padding:14px 0;border:0;border-bottom:1px solid var(--line);font:inherit;color:var(--ink);background:none;cursor:pointer}
+.word-entry:last-child{border:0}
+.word-entry:hover{background:var(--accent-soft)}
+.word-entry b,#view-writing summary{color:var(--accent)}
+.word-entry small,#sample small,#essay-status{color:var(--muted);font-size:13px}
+#scene-photo{display:block;width:100%;height:clamp(175px,32vh,320px);object-fit:contain;background:#f4f6f3;border-radius:12px}
+#view-writing summary{cursor:pointer}
+#essay{resize:vertical;line-height:1.6;font-family:inherit}
+#sample{border-top:1px solid var(--line);margin-top:18px}
+#sample-ms{font-size:18px;line-height:1.7}
+#view-home .grid-2 .btn{padding-inline:6px}
